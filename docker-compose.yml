@@ -1,0 +1,49 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-homebro}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-secret}
+      POSTGRES_DB: ${POSTGRES_DB:-realestate}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    restart: always
+    ports:
+      - "6379:6379"
+
+  bot:
+    build: .
+    command: python run.py
+    restart: always
+    environment:
+      - BOT_TOKEN=${BOT_TOKEN}
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-homebro}:${POSTGRES_PASSWORD:-secret}@db:5432/${POSTGRES_DB:-realestate}
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - db
+      - redis
+
+  parser_worker:
+    build: .
+    command: celery -A parser.tasks worker --loglevel=info
+    restart: always
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-homebro}:${POSTGRES_PASSWORD:-secret}@db:5432/${POSTGRES_DB:-realestate}
+      - REDIS_URL=redis://redis:6379/0
+      # Настройки для фермы мобильных прокси
+      - PROXY_URL=${PROXY_URL}
+      - ROTATE_IP_INTERVAL=${ROTATE_IP_INTERVAL:-300}
+    depends_on:
+      - db
+      - redis
+
+volumes:
+  pgdata:
